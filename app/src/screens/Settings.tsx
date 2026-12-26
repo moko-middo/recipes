@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../context.tsx';
-import { checkToken } from '../lib/github.ts';
+import { checkToken, tokenProblemMessage, type TokenProblem } from '../lib/github.ts';
 import { getToken, setToken } from '../lib/store.ts';
 import { REPO } from '../repoConfig.ts';
 import { TopBar } from '../components/ui.tsx';
@@ -10,19 +10,29 @@ export function Settings() {
   const [input, setInput] = useState('');
   const [login, setLogin] = useState('');
   const [checking, setChecking] = useState(false);
+  const [problem, setProblem] = useState<TokenProblem>(null);
 
+  // 登録済みの鍵も、開くたびに本当に書き込めるか確かめる
   useEffect(() => {
     const t = getToken();
-    if (t) checkToken(t).then((r) => setLogin(r.login)).catch(() => setLogin(''));
+    if (t)
+      checkToken(t)
+        .then((r) => {
+          setLogin(r.login);
+          setProblem(r.problem);
+        })
+        .catch(() => setLogin(''));
   }, []);
 
   const register = async () => {
     const t = input.trim();
     if (!t) return;
     setChecking(true);
+    setProblem(null);
     try {
       const r = await checkToken(t);
-      if (!r.canPush) return toast('この鍵ではレシピを書き換えられません。権限を確認してください');
+      setProblem(r.problem);
+      if (r.problem) return;
       setToken(t);
       setLogin(r.login);
       setCanEdit(true);
@@ -41,9 +51,16 @@ export function Settings() {
 
       <section>
         <h2>編集用の鍵</h2>
+        {problem && (
+          <div className="key-problem" role="alert">
+            <b>この鍵では保存できません</b>
+            <p>{tokenProblemMessage(problem)}</p>
+            <p className="small">鍵の作り方は、リポジトリの README の「編集用の鍵を登録する」にあります。作り直したら、古い鍵を消してから新しい鍵を登録してください。</p>
+          </div>
+        )}
         {canEdit ? (
           <>
-            <p>この端末は編集できます{login && `（GitHub：${login}）`}。</p>
+            <p>{problem ? 'この端末には鍵が登録されていますが、上の理由で保存できません' : 'この端末は編集できます'}{login && `（GitHub：${login}）`}。</p>
             <button
               className="btn small danger"
               onClick={() => {

@@ -1466,3 +1466,22 @@ pre {
   font-size: 12px;
   color: var(--freeze);
 }
+
+.key-problem {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: #fde8e8;
+  color: #7a1f1f;
+}
+
+.key-problem p {
+  margin: 6px 0 0;
+}
+
+@media (prefers-color-scheme: dark) {
+  .key-problem {
+    background: #4a1d1d;
+    color: #ffd0d0;
+  }
+}

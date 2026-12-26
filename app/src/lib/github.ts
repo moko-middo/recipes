@@ -37,11 +37,43 @@ async function gh<T>(token: string | null, method: string, url: string, body?: u
   return res.json() as Promise<T>;
 }
 
-/** 鍵が使えるか、このリポジトリに書き込めるかを確かめる */
-export async function checkToken(token: string): Promise<{ login: string; canPush: boolean }> {
+/**
+ * 鍵の問題の種類
+ * - not-member：このGitHubアカウントにリポジトリの書き込み権限がない（招待されていない）
+ * - no-access：鍵の「Repository access」でこのリポジトリが選ばれていない
+ * - read-only：鍵の「Contents」の権限が「Read and write」になっていない
+ */
+export type TokenProblem = 'not-member' | 'no-access' | 'read-only' | null;
+
+/**
+ * 鍵が使えるか、このリポジトリに本当に書き込めるかを確かめる。
+ * アカウントの権限だけでなく、鍵そのものの権限も見る（中身の無い小さなデータを書けるか試す。リポジトリには何も残らない）。
+ */
+export async function checkToken(token: string): Promise<{ login: string; problem: TokenProblem }> {
   const user = await gh<{ login: string }>(token, 'GET', `${API}/user`);
   const repo = await gh<{ permissions?: { push?: boolean } }>(token, 'GET', '');
-  return { login: user.login, canPush: !!repo.permissions?.push };
+  if (!repo.permissions?.push) return { login: user.login, problem: 'not-member' };
+  try {
+    await gh(token, 'POST', '/git/blobs', { content: '', encoding: 'utf-8' });
+  } catch (e) {
+    if (e instanceof GitHubError && e.status === 404) return { login: user.login, problem: 'no-access' };
+    if (e instanceof GitHubError && e.status === 403) return { login: user.login, problem: 'read-only' };
+    throw e;
+  }
+  return { login: user.login, problem: null };
+}
+
+/** 鍵の問題を、直し方つきの言葉にする */
+export function tokenProblemMessage(p: Exclude<TokenProblem, null>): string {
+  const repo = `${REPO.owner}/${REPO.name}`;
+  switch (p) {
+    case 'not-member':
+      return `このGitHubアカウントには ${repo} を書き換える権限がありません。リポジトリの持ち主に招待してもらってください。`;
+    case 'no-access':
+      return `この鍵では ${repo} が選ばれていません。鍵を作るときの「Repository access」で「Only select repositories」を選び、${REPO.name} を選んでください。`;
+    case 'read-only':
+      return `この鍵は読むだけの設定になっています。鍵の「Repository permissions」で「Contents」を「Read and write」にしてください。`;
+  }
 }
 
 export interface FileChange {
