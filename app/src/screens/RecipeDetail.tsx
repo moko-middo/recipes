@@ -3,7 +3,8 @@ import { useApp } from '../context.tsx';
 import { go } from '../router.ts';
 import { contentOf } from '../lib/types.ts';
 import { photoUrl, saveRecipe } from '../lib/store.ts';
-import { resizeImage, squareThumb } from '../lib/image.ts';
+import { squareThumb } from '../lib/image.ts';
+import { illustrateImage } from '../lib/illustrate.ts';
 import { saveErrorMessage } from '../lib/errors.ts';
 import { CategoryBadge, IngredientTable, NutritionPanel, TopBar } from '../components/ui.tsx';
 import { useVersion, versionOf, VersionToggle } from '../components/VersionToggle.tsx';
@@ -15,29 +16,44 @@ export function RecipeDetail({ id }: { id: string }) {
   const [viewing, setViewing] = useState<string | null>(null);
   const [busy, setBusy] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  /** イラストにした絵（保存前の確認用） */
+  const [preview, setPreview] = useState<string | null>(null);
   const [version, setVersion] = useVersion();
 
   if (!r) return <NotFound />;
   const v = versionOf(r, version);
 
-  const addPhotos = async (files: FileList | null) => {
-    if (!files?.length) return;
-    setBusy('写真を保存中…');
+  // 写真はスマホの中でイラスト風にしてから見せる。元の写真はどこにも送らない
+  const pickPhoto = async (files: FileList | null) => {
+    const f = files?.[0];
+    if (fileRef.current) fileRef.current.value = '';
+    if (!f) return;
+    setBusy('イラストにしています…');
     try {
-      const addPhotos = [];
-      for (const f of Array.from(files)) {
-        const dataUrl = await resizeImage(f, 1600);
-        addPhotos.push({ dataUrl, thumbDataUrl: await squareThumb(dataUrl) });
-      }
-      const saved = await saveRecipe(recipes, r, contentOf(r), `「${r.title}」に写真を追加`, { addPhotos });
+      setPreview(await illustrateImage(f));
+    } catch (e) {
+      console.error(e);
+      toast('この写真は読み込めませんでした');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const savePreview = async () => {
+    if (!preview) return;
+    setBusy('保存中…');
+    try {
+      const saved = await saveRecipe(recipes, r, contentOf(r), `「${r.title}」にイラストを追加`, {
+        addPhotos: [{ dataUrl: preview, thumbDataUrl: await squareThumb(preview) }],
+      });
       replace(r.id, saved);
-      toast('写真を追加しました');
+      setPreview(null);
+      toast('イラストを追加しました');
     } catch (e) {
       console.error(e);
       toast(saveErrorMessage(e));
     } finally {
       setBusy('');
-      if (fileRef.current) fileRef.current.value = '';
     }
   };
 
@@ -76,10 +92,10 @@ export function RecipeDetail({ id }: { id: string }) {
           ))}
           {canEdit && (
             <button className="gallery-add" onClick={() => fileRef.current?.click()} disabled={!!busy}>
-              {busy || '📷\n写真を追加'}
+              {busy || '🎨\n写真から\nイラストを追加'}
             </button>
           )}
-          <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => addPhotos(e.target.files)} />
+          <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => pickPhoto(e.target.files)} />
         </div>
       )}
 
@@ -149,6 +165,22 @@ export function RecipeDetail({ id }: { id: string }) {
           🕘 変更の履歴
         </button>
       </div>
+
+      {preview && (
+        <div className="lightbox preview">
+          <p className="preview-title">この絵で追加しますか？</p>
+          <img src={preview} alt="イラストにした料理" />
+          <p className="preview-note">元の写真はアップロードされません</p>
+          <div className="lightbox-actions">
+            <button className="btn primary" onClick={savePreview} disabled={!!busy}>
+              {busy || 'この絵で追加'}
+            </button>
+            <button className="btn" onClick={() => setPreview(null)} disabled={!!busy}>
+              やめる
+            </button>
+          </div>
+        </div>
+      )}
 
       {viewing && (
         <div className="lightbox" onClick={() => setViewing(null)}>

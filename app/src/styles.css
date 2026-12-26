@@ -1485,3 +1485,19 @@ pre {
     color: #ffd0d0;
   }
 }
+
+.preview-title {
+  color: #fff;
+  font-weight: 700;
+  margin: 0;
+}
+
+.preview-note {
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 13px;
+  margin: 0;
+}
+
+.lightbox.preview {
+  background: rgba(20, 14, 10, 0.97);
+}

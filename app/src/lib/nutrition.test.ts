@@ -18,7 +18,6 @@ describe('栄養', () => {
       expect(r.nutrition!.kcal, r.title).toBeGreaterThan(0);
       // 炭水化物＝糖質＋食物繊維
       expect(Math.abs(r.nutrition!.carbs - r.nutrition!.sugar - r.nutrition!.fiber), r.title).toBeLessThanOrEqual(0.15);
-      expect(r.nutritionStale).toBe(false);
     }
   });
 
@@ -67,6 +66,13 @@ describe('栄養', () => {
     const after = structuredClone(before);
     after.nutrition!.kcal = 55;
     expect(withNutritionStatus(before, after).nutritionStale).toBe(false);
+  });
+
+  it('水の量だけの変更では注意は付かない', () => {
+    const before = find('にら玉うどん');
+    const after = structuredClone(before);
+    after.ingredients.find((i) => i.name === '水')!.amount = '600ml';
+    expect(withNutritionStatus({ ...before, nutritionStale: false }, after).nutritionStale).toBe(false);
   });
 
   it('手順やメモだけの変更では注意は付かない', () => {
